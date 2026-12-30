@@ -13,7 +13,6 @@ APEX F1 is a React and TypeScript web application powered by OpenF1 data, with a
 - Interactive Three.js garage featuring an original single-seater concept model, orbit and zoom controls, and driver-specific profile and livery updates.
 - Account registration, sign-in, session restoration, and sign-out through a SQLite-backed API.
 - Official-stream guide and watch-party invite-code preview.
-- Responsive layout and a **Ctrl+K** (Windows/Linux) or **⌘K** (macOS) driver search shortcut.
 
 > **Fan project:** APEX F1 is not affiliated with Formula 1, the FIA, or any team. The garage car is an original fan-made concept, not official team CAD. The app does not embed or redistribute race broadcasts.
 
