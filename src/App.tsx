@@ -15,6 +15,8 @@ import {
   type RaceWeekend,
 } from './openf1'
 import { AuthApiError, getCurrentUser, login as loginAccount, logout as logoutAccount, register as registerAccount, type AuthUser } from './auth'
+import { createWatchParty, joinWatchParty } from './watchParty'
+import { WatchPartyRoom } from './WatchPartyRoom'
 import './App.css'
 
 const CarViewer = lazy(() => import('./CarViewer').then((module) => ({ default: module.CarViewer })))
@@ -501,11 +503,15 @@ function App() {
   const [search, setSearch] = useState('')
   const [copyStatus, setCopyStatus] = useState<'idle' | 'copied' | 'error'>('idle')
   const [inviteInput, setInviteInput] = useState('')
-  const [joinStatus, setJoinStatus] = useState<'idle' | 'invalid' | 'preview'>('idle')
+  const [joinStatus, setJoinStatus] = useState<'idle' | 'invalid' | 'error' | 'joined'>('idle')
   const [selectedDriverCode, setSelectedDriverCode] = useState('')
   const [mobileNavOpen, setMobileNavOpen] = useState(false)
   const [roomModalOpen, setRoomModalOpen] = useState(false)
   const [roomCode, setRoomCode] = useState('')
+  const [activeRoomCode, setActiveRoomCode] = useState<string | null>(null)
+  const [roomCreatePending, setRoomCreatePending] = useState(false)
+  const [roomCreateError, setRoomCreateError] = useState<string | null>(null)
+  const [joinRoomError, setJoinRoomError] = useState<string | null>(null)
   const [sessions, setSessions] = useState<OpenF1Session[]>([])
   const [meetings, setMeetings] = useState<OpenF1Meeting[]>([])
   const [nextYearMeetings, setNextYearMeetings] = useState<OpenF1Meeting[]>([])
@@ -767,21 +773,39 @@ function App() {
       : undefined)
   const appError = feedError ?? calendarError ?? championshipError ?? liveTimingError ?? raceError
 
-  function createRoom() {
-    const code = Math.random().toString(36).slice(2, 8).padEnd(6, '0').toUpperCase()
-    setRoomCode(code)
-    setCopyStatus('idle')
+  async function createRoom() {
+    if (roomCreatePending || activeRoomCode) return
+    setRoomCreatePending(true)
+    setRoomCreateError(null)
+    try {
+      const created = await createWatchParty()
+      setRoomCode(created.room.code)
+      setActiveRoomCode(created.room.code)
+      setCopyStatus('idle')
+    } catch (error) {
+      setRoomCreateError(errorMessage(error))
+    } finally {
+      setRoomCreatePending(false)
+    }
   }
 
-  function joinRoom(event: FormEvent<HTMLFormElement>) {
+  async function joinRoom(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     const code = inviteInput.trim().replace(/\s/g, '').toUpperCase()
     if (!/^[A-Z0-9]{6}$/.test(code)) {
       setJoinStatus('invalid')
       return
     }
-    setInviteInput(code)
-    setJoinStatus('preview')
+    setJoinRoomError(null)
+    try {
+      const joined = await joinWatchParty(code)
+      setInviteInput(code)
+      setActiveRoomCode(joined.room.code)
+      setJoinStatus('joined')
+    } catch (error) {
+      setJoinRoomError(errorMessage(error))
+      setJoinStatus('error')
+    }
   }
 
   async function copyRoomCode() {
@@ -816,6 +840,7 @@ function App() {
     try {
       await logoutAccount()
       setAuthUser(null)
+      setActiveRoomCode(null)
       setAuthMode('login')
     } catch (error) {
       setLogoutError(errorMessage(error))
@@ -860,7 +885,14 @@ function App() {
           <div className="sidebar-promo">
             <div className="promo-icon"><Icon name="radio" size={17} /></div>
             <p>Race day is better<br />with your crew.</p>
-            <button onClick={() => { setRoomCode(''); setRoomModalOpen(true) }}>Create a room <Icon name="arrow" size={14} /></button>
+            <button onClick={() => {
+              if (activeRoomCode) setActivePage('Watch party')
+              else {
+                setRoomCode('')
+                setRoomCreateError(null)
+                setRoomModalOpen(true)
+              }
+            }}>{activeRoomCode ? 'Open your room' : 'Create a room'} <Icon name="arrow" size={14} /></button>
             <div className="promo-orbit promo-orbit-one" /><div className="promo-orbit promo-orbit-two" />
           </div>
           <div className="sidebar-profile">
@@ -931,12 +963,36 @@ function App() {
 
           {activePage === 'Watch race' && <WatchGuide onWatchParty={() => setActivePage('Watch party')} />}
 
-          {activePage === 'Watch party' && <section className="party-page"><div className="party-hero"><div className="party-orb party-orb-a" /><div className="party-orb party-orb-b" /><div className="eyebrow"><span className="eyebrow-line" /> YOUR CREW. YOUR RACE DAY.</div><h2>Every lap is<br />better <span>together.</span></h2><p>Create a private room, bring your friends, and keep the conversation going while you follow the race.</p><button className="button-primary" onClick={() => { setRoomModalOpen(true); setRoomCode('') }}><Icon name="plus" size={17} /> Create a watch party <Icon name="arrow" size={16} /></button><div className="party-features"><div><span>01</span><strong>Private rooms</strong><small>Invite your people with a code</small></div><div><span>02</span><strong>Race-day chat</strong><small>React to every overtake</small></div><div><span>03</span><strong>Synced timing</strong><small>Follow the same race moment</small></div></div><div className="data-note"><span className="info-mark">i</span> Watch-party rooms are a UI preview. Real-time multiplayer and chat require a backend and are not connected yet.</div></div><form className="join-room-card" onSubmit={joinRoom}><div><div className="eyebrow">GOT AN INVITE?</div><h2>Join your crew.</h2><p>Paste the 6-character room code your friend shared.</p></div><label htmlFor="invite-code-input">ROOM CODE</label><div className="join-room-controls"><input id="invite-code-input" value={inviteInput} onChange={(event) => { setInviteInput(event.target.value); setJoinStatus('idle') }} placeholder="e.g. APEX42" maxLength={12} autoCapitalize="characters" spellCheck={false} /><button type="submit" className="button-primary">Check code <Icon name="arrow" size={15} /></button></div>{joinStatus === 'invalid' && <p className="join-feedback join-error" role="alert">Enter a 6-character invite code using letters and numbers.</p>}{joinStatus === 'preview' && <p className="join-feedback" role="status">Code format looks good. Live room connections aren’t enabled yet, so this preview can’t join a real room.</p>}</form></section>}
+          {activePage === 'Watch party' && <section className="party-page">
+            <div className="party-hero">
+              <div className="party-orb party-orb-a" /><div className="party-orb party-orb-b" />
+              <div className="eyebrow"><span className="eyebrow-line" /> YOUR CREW. YOUR RACE DAY.</div>
+              <h2>Every lap is<br />better <span>together.</span></h2>
+              <p>Create a private room, bring your friends, and keep the conversation going while you follow the race.</p>
+              {activeRoomCode
+                ? <p className="party-active-room">You’re in room <strong>{activeRoomCode}</strong>. Leave the room below to start or join another.</p>
+                : <button className="button-primary" onClick={() => { setRoomModalOpen(true); setRoomCode(''); setRoomCreateError(null) }}><Icon name="plus" size={17} /> Create a watch party <Icon name="arrow" size={16} /></button>}
+              <div className="party-features"><div><span>01</span><strong>Private rooms</strong><small>Invite your people with a code</small></div><div><span>02</span><strong>Race-day chat</strong><small>React to every overtake</small></div><div><span>03</span><strong>Start together</strong><small>Use a shared race-day countdown</small></div></div>
+              <div className="data-note"><span className="info-mark">i</span> Each person watches through their own official broadcaster; APEX F1 does not host or relay race video.</div>
+            </div>
+            {!activeRoomCode && <form className="join-room-card" onSubmit={(event) => void joinRoom(event)}>
+              <div><div className="eyebrow">GOT AN INVITE?</div><h2>Join your crew.</h2><p>Paste the 6-character room code your friend shared.</p></div>
+              <label htmlFor="invite-code-input">ROOM CODE</label>
+              <div className="join-room-controls">
+                <input id="invite-code-input" value={inviteInput} onChange={(event) => { setInviteInput(event.target.value); setJoinStatus('idle'); setJoinRoomError(null) }} placeholder="e.g. APEX42" maxLength={12} autoCapitalize="characters" spellCheck={false} />
+                <button type="submit" className="button-primary">Join room <Icon name="arrow" size={15} /></button>
+              </div>
+              {joinStatus === 'invalid' && <p className="join-feedback join-error" role="alert">Enter a 6-character invite code using letters and numbers.</p>}
+              {joinStatus === 'error' && <p className="join-feedback join-error" role="alert">{joinRoomError}</p>}
+              {joinStatus === 'joined' && <p className="join-feedback" role="status">You joined the room.</p>}
+            </form>}
+            {activeRoomCode && <WatchPartyRoom code={activeRoomCode} user={authUser} onLeave={() => { setActiveRoomCode(null); setJoinStatus('idle') }} />}
+          </section>}
 
         </div>
       </main>
 
-      {roomModalOpen && <div className="modal-backdrop" role="presentation" onClick={(event) => { if (event.target === event.currentTarget) setRoomModalOpen(false) }}><section className="room-modal" role="dialog" aria-modal="true" aria-labelledby="room-title"><button className="modal-close icon-button" onClick={() => setRoomModalOpen(false)} aria-label="Close dialog"><Icon name="close" /></button><div className="modal-icon"><Icon name="users" size={21} /></div><div className="eyebrow">RACE DAY, TOGETHER</div><h2 id="room-title">{roomCode ? 'Your room is ready.' : 'Bring your crew.'}</h2><p>{roomCode ? 'Share this invite code with your friends.' : 'Create a private watch-party room for your next race.'}</p>{roomCode ? <><div className="invite-code"><span>{roomCode}</span><button onClick={copyRoomCode} aria-label="Copy invite code"><Icon name={copyStatus === 'copied' ? 'check' : 'copy'} size={16} />{copyStatus === 'copied' ? 'Copied' : 'Copy'}</button></div>{copyStatus === 'error' && <p className="copy-error">Clipboard access is unavailable. Select and copy the code manually.</p>}</> : <button className="button-primary modal-create" onClick={createRoom}><Icon name="plus" size={17} /> Generate invite code <Icon name="arrow" size={16} /></button>}<div className="modal-footnote">Preview only · Multiplayer rooms are coming in a future phase</div></section></div>}
+      {roomModalOpen && <div className="modal-backdrop" role="presentation" onClick={(event) => { if (event.target === event.currentTarget) setRoomModalOpen(false) }}><section className="room-modal" role="dialog" aria-modal="true" aria-labelledby="room-title"><button className="modal-close icon-button" onClick={() => setRoomModalOpen(false)} aria-label="Close dialog"><Icon name="close" /></button><div className="modal-icon"><Icon name="users" size={21} /></div><div className="eyebrow">RACE DAY, TOGETHER</div><h2 id="room-title">{roomCode ? 'Your room is ready.' : 'Bring your crew.'}</h2><p>{roomCode ? 'Share this invite code with your friends.' : 'Create a private watch-party room for your next race.'}</p>{roomCode ? <><div className="invite-code"><span>{roomCode}</span><button onClick={copyRoomCode} aria-label="Copy invite code"><Icon name={copyStatus === 'copied' ? 'check' : 'copy'} size={16} />{copyStatus === 'copied' ? 'Copied' : 'Copy'}</button></div>{copyStatus === 'error' && <p className="copy-error">Clipboard access is unavailable. Select and copy the code manually.</p>}</> : <><button className="button-primary modal-create" onClick={() => void createRoom()} disabled={roomCreatePending}>{roomCreatePending ? 'Creating room…' : <><Icon name="plus" size={17} /> Create room <Icon name="arrow" size={16} /></>}</button>{roomCreateError && <p className="copy-error" role="alert">{roomCreateError}</p>}</>}<div className="modal-footnote">Rooms support up to 20 signed-in people and expire after six hours.</div></section></div>}
     </div>
   )
 }

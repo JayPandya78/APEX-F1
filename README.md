@@ -1,6 +1,6 @@
 # APEX F1
 
-**Your Formula 1 race-day hub for following sessions, results, and standings—with watch-party invite previews for your crew.**
+**Your Formula 1 race-day hub for following sessions, results, and standings—with private watch-party rooms for your crew.**
 
 APEX F1 is a React and TypeScript web application powered by OpenF1 data, with a local Node.js API for account authentication. It presents race information without inventing live timing: a session is labeled live only when its published start and end times include the current time.
 
@@ -12,7 +12,8 @@ APEX F1 is a React and TypeScript web application powered by OpenF1 data, with a
 - Searchable driver lineup with portraits, team details, car number, championship position, and points.
 - Interactive Three.js garage featuring an original single-seater concept model, orbit and zoom controls, and driver-specific profile and livery updates.
 - Account registration, sign-in, session restoration, and sign-out through a SQLite-backed API.
-- Official-stream guide and watch-party invite-code preview.
+- Private watch-party rooms with six-character invite codes, online member presence, shared chat, and a five-second start-together countdown.
+- Official-stream guide; every participant opens their own licensed broadcast separately.
 
 > **Fan project:** APEX F1 is not affiliated with Formula 1, the FIA, or any team. The garage car is an original fan-made concept, not official team CAD. The app does not embed or redistribute race broadcasts.
 
@@ -80,9 +81,9 @@ The `.env` file and SQLite database are excluded from Git. Do not commit secrets
 
 Session, driver, standings, calendar, and result information is fetched from OpenF1. Historical data is publicly available; **live timing requires an OpenF1 paid subscription**. Requests are serialized to respect the API's documented rate limits. Errors are surfaced in the relevant view rather than replaced with fabricated sample timing.
 
-Authentication accounts are stored locally in SQLite. Passwords are scrypt-hashed, and signed JWT session tokens are delivered in HTTP-only, same-site cookies. For production, use a new strong `JWT_SECRET` and serve the app over HTTPS.
+Authentication accounts, watch-party rooms, and chat messages are stored locally in SQLite. Passwords are scrypt-hashed, and signed JWT session tokens are delivered in HTTP-only, same-site cookies. Rooms allow up to 20 signed-in members and expire after six hours. Presence and chat updates are polled every five seconds. For production, use a new strong `JWT_SECRET`, serve the app over HTTPS, and use a deployment with a persistent shared database. The development server binds to localhost; friends on other devices cannot join until the API and frontend are deployed or intentionally exposed on a network.
 
-Watch-party invite codes are currently a UI preview only: there is no room service or multiplayer connection, and the join form only validates the code format.
+APEX F1 does not host, embed, capture, or relay race video. Each person must open a licensed broadcaster separately. The shared countdown is a coordination cue and does not control external players. OpenF1 live timing access is separate from broadcast rights.
 
 ## Checks
 
