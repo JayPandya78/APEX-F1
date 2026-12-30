@@ -1,6 +1,6 @@
 # APEX F1
 
-**A responsive Formula 1 race center for sessions, standings, results, and the fan experience.**
+**Your Formula 1 race-day hub for following sessions, results, and standings—with watch-party invite previews for your crew.**
 
 APEX F1 is a React and TypeScript web application powered by OpenF1 data, with a local Node.js API for account authentication. It presents race information without inventing live timing: a session is labeled live only when its published start and end times include the current time.
 
